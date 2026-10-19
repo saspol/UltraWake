@@ -178,7 +178,12 @@ different values. Check these first:
   11475 on F17). Dump your original tables (OpenCore DEBUG build,
   `SysReport`; see step 2 of
   [docs/diagnose-with-an-agent.md](docs/diagnose-with-an-agent.md)), check
-  that the `Find` bytes occur exactly once, and set your lengths.
+  that the `Find` bytes occur exactly once, and set your lengths. A patch
+  whose `TableLength` does not match is skipped without any message, so
+  after a BIOS update the fix stops working until the lengths are updated.
+  For BIOS F20 of the same board, checked against the tables in the F20
+  image: DSDT 608640, PchGpe SSDT 11734; every `Find` occurs once and lands
+  in the same methods as on F17.
 - **SoC base.** `0x1800` (FADT PM1a event block). SSDT-UltraSleep has
   `0x186C` = `0x1800 + 0x6C` as the address of `OperationRegion (USG0, …)`;
   UltraProbe reads it from `SoCACPIBase`.
