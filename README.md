@@ -27,7 +27,7 @@ The project has three parts:
 |---|---|---|
 | **UltraSleep** | an SSDT and two OpenCore ACPI patches | every sleep after the first one ends by itself within about 10-20 seconds |
 | **UltraScreenWake** | a kernel extension | a key press wakes the machine, but the screen stays off until a second key press |
-| **UltraProbe** | a read-only diagnostic kernel extension | nothing; it records the registers that show why the machine woke |
+| **UltraProbe** | a diagnostic kernel extension | nothing; it records the registers that show why the machine woke and the CMOS clock registers |
 
 UltraScreenWake needs UltraSleep. UltraProbe is only for investigation.
 
@@ -125,11 +125,14 @@ State: `ioreg -rc UltraScreenWake -w0` shows `PCHBase`, `DarkWakes`,
 
 ## UltraProbe
 
-A read-only diagnostic kernel extension. On sleep, on DarkWake and on full
-wake it records the SoC and PCH PMC registers, PCI power management state of
-all devices (including PCH functions macOS does not show), the snapshots of
-SSDT-UltraSleep-Debug, the ACPI devices with a wake type, and the wake type
-and reason of the power manager. Read the record without root:
+A diagnostic kernel extension. On sleep, on DarkWake and on full wake it
+records the SoC and PCH PMC registers, PCI power management state of all
+devices (including PCH functions macOS does not show), the snapshots of
+SSDT-UltraSleep-Debug, the ACPI devices with a wake type, the wake type and
+reason of the power manager, and the CMOS clock registers (time, alarm,
+control registers A, B, D) with the time they encode. The only hardware write
+is the CMOS index register (port 0x70), made under AppleRTC's own lock; see
+[UltraProbe/README.md](UltraProbe/README.md). Read the record without root:
 
 ```bash
 ioreg -rc UltraProbe -w0 -a | plutil -extract 0.UltraProbeLog json -o - - | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))'

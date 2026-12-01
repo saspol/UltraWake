@@ -13,7 +13,7 @@ macOS sleep/wake fixes for **Intel Core Ultra 200S desktop processors
 |---|---|---|
 | `UltraSleep/` | clears the latched PCH wake source in `_PTS` | SSDT (`.dsl`) + OpenCore ACPI patches (`OpenCore-patches.plist`) |
 | `UltraScreenWake/` | turns a USB-keyboard DarkWake into a full wake | IOKit kernel extension (C++) |
-| `UltraProbe/` | records sleep/wake registers | read-only diagnostic kernel extension (C++) |
+| `UltraProbe/` | records sleep/wake and CMOS clock registers | diagnostic kernel extension (C++) |
 | `tools/ocpatch.py` | applies OpenCore `ACPI/Patch` entries to a dumped table | test helper |
 | `docs/` | how it works; how to diagnose another machine with an agent | documentation |
 
@@ -52,7 +52,13 @@ For a kernel extension:
    not be checked. On x86, `IOPMrootDomain::requestUserActive` (exported only
    there) is `activityTickle(0, 0)` on `IODisplayWrangler`; call that instead.
 5. Count port writes: `otool -tv <binary> | grep -cE '\bout[lwb]?\b'` must be
-   0 for UltraScreenWake and UltraProbe. Both only read hardware.
+   0 for UltraScreenWake and UltraProbe. UltraScreenWake only reads hardware.
+   UltraProbe writes exactly one register, the CMOS index register (port
+   0x70), to read the clock: only through `IOACPIPlatformDevice::ioWrite8` of
+   the RTC device (vtable slot 0x960, the slot AppleRTC calls; check it with
+   `otool -tv`), only while holding AppleRTC's spin lock with interrupts
+   disabled, never with bit 7 set, and never register C (0x0C), whose read
+   clears the alarm flag. No other write to any port, PMC or PCI register.
 
 For an ACPI table or patch:
 

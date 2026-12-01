@@ -88,7 +88,8 @@ Steps marked **You:** need your hands; the agent tells you when.
    - the `_PTS` (and, for the debug table, `_WAK`) method headers in the DSDT
      and the lengths of the DSDT and the PchGpe SSDT.
 
-3. **Install UltraProbe** (read-only, safe to keep while testing). The agent
+3. **Install UltraProbe** (diagnostics only; its one write is the CMOS index
+   register, under AppleRTC's lock; safe to keep while testing). The agent
    builds it and adds it to the EFI. **You:** reboot, then sleep → wake with a
    key → sleep again → wait. The agent reads the record (see
    `UltraProbe/README.md`):

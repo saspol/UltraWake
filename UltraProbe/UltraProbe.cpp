@@ -30,9 +30,23 @@
 //           \_SB.PRR2 in _PTS and _WAK (layout WSPV = 3), if loaded.
 //   typed   ACPI devices with acpi-wake-type and their acpi-wake-gpe, and
 //           IOPMrootDomain "Wake Type" / "Wake Reason".
+//   rtc     CMOS clock registers 0x00-0x0B and 0x0D (time, alarm, control
+//           registers A, B, D) and the time they encode, compared with the
+//           system calendar. Also read once when AppleRTC is published
+//           ("boot"). Register C is not read: reading it clears the alarm
+//           flag that AppleRTC handles.
 //
-// Nothing is written to the hardware: status registers are write-one-to-clear
-// and are only read here.
+// The only hardware write is the CMOS index register (port 0x70), which must
+// be written to select the register that is then read from port 0x71. It is
+// done the way AppleRTC does it: through IOACPIPlatformDevice::ioWrite8 /
+// ioRead8 of the RTC device, holding AppleRTC's own spin lock with interrupts
+// disabled, so an index write here cannot fall between an index write and a
+// data write of AppleRTC (which would send AppleRTC's data to another
+// register). The lock is a private field of AppleRTC; its offset comes from
+// the disassembly of AppleRTC 2.0.1 (macOS 15.8.3, 24H241) and is used only
+// after two neighbouring fields of the same build (the provider pointer and
+// the index port) match what IOKit reports. Everything else (status registers
+// are write-one-to-clear) is only read.
 //
 // Each line goes to IOLog (kernel message buffer, `sudo dmesg`; OpenCore-
 // injected kexts do not reach the unified log) and into the last kHistoryMax
@@ -55,6 +69,7 @@
 
 static const unsigned kHistoryMax = 160;
 static const unsigned kMaxScanBuses = 4;
+static const unsigned kRtcRegs = 0x0E;      // 0x00-0x0D; 0x0C (register C) is not read
 
 class UltraProbe : public IOService
 {
@@ -78,11 +93,22 @@ private:
     UInt8       fScanBuses[kMaxScanBuses];
     unsigned    fScanBusCount;
 
+    IONotifier *fRtcNotifier;
+    char        fRtcClass[16];
+    UInt32      fRtcIndexPort;
+    UInt32      fRtcProviderOffset;
+    UInt32      fRtcPortOffset;
+    UInt32      fRtcLockOffset;
+
     static IOReturn powerHandler(void *target, void *refCon, UInt32 messageType,
                                  IOService *provider, void *messageArgument,
                                  vm_size_t argSize);
+    static bool rtcPublished(void *target, void *refCon, IOService *newService,
+                             IONotifier *notifier);
     void readConfig();
     void snapshot(const char *when);
+    void dumpRtc(const char *when, IOService *rtc = nullptr);
+    bool readRtc(IOService *given, UInt8 regs[kRtcRegs], char *why, size_t whySize);
     void dumpPmc(const char *when, const char *tag, UInt16 base);
     void dumpPci(const char *when);
     void scanBuses(const char *when);
@@ -196,6 +222,20 @@ void UltraProbe::readConfig()
         }
     }
     OSSafeReleaseNULL(obj);
+
+    // AppleRTC 2.0.1 (macOS 15.8.3, 24H241): rtcRead() calls the provider at
+    // +0x90 with the index port at +0xA0; every register access holds the
+    // IOSimpleLock at +0x98 with interrupts disabled.
+    strlcpy(fRtcClass, "AppleRTC", sizeof(fRtcClass));
+    copyString(this, "RTCDriverClass", fRtcClass, sizeof(fRtcClass));
+    fRtcIndexPort = 0x70;
+    fRtcProviderOffset = 0x90;
+    fRtcPortOffset = 0xA0;
+    fRtcLockOffset = 0x98;
+    copyNumber(this, "RTCIndexPort", &fRtcIndexPort);
+    copyNumber(this, "RTCProviderOffset", &fRtcProviderOffset);
+    copyNumber(this, "RTCPortOffset", &fRtcPortOffset);
+    copyNumber(this, "RTCLockOffset", &fRtcLockOffset);
 }
 
 bool UltraProbe::start(IOService *provider)
@@ -216,17 +256,43 @@ bool UltraProbe::start(IOService *provider)
              fSocBase, fPchDevice, fBaseName, fNotifier ? "registered" : "NOT registered");
     record(line);
     publish();
+
+    // One "boot" read of the clock as soon as AppleRTC is published (it may
+    // start after this kext); the handler also runs for an AppleRTC that is
+    // already published.
+    OSDictionary *rtcMatch = IOService::serviceMatching(fRtcClass);
+    if (rtcMatch) {
+        fRtcNotifier = addMatchingNotification(gIOFirstPublishNotification, rtcMatch,
+                                               &UltraProbe::rtcPublished, this, nullptr, 0);
+        rtcMatch->release();
+    }
+
     registerService();
     return true;
 }
 
 void UltraProbe::stop(IOService *provider)
 {
+    if (fRtcNotifier) {
+        fRtcNotifier->remove();
+        fRtcNotifier = nullptr;
+    }
     if (fNotifier) {
         fNotifier->remove();
         fNotifier = nullptr;
     }
     IOService::stop(provider);
+}
+
+bool UltraProbe::rtcPublished(void *target, void *refCon, IOService *newService,
+                              IONotifier *notifier)
+{
+    UltraProbe *self = static_cast<UltraProbe *>(target);
+    if (self) {
+        self->dumpRtc("boot", newService);
+        self->publish();
+    }
+    return true;
 }
 
 void UltraProbe::free()
@@ -281,6 +347,7 @@ void UltraProbe::snapshot(const char *when)
              (unsigned long)secs, (unsigned)(usecs / 1000));
     record(line);
 
+    dumpRtc(when);
     dumpPmc(when, "soc", fSocBase);
     if (resolvePchBase()) {
         dumpPmc(when, "pch", fPchBase);
@@ -342,6 +409,205 @@ bool UltraProbe::resolvePchBase()
         fPchBase = (UInt16)base;
     }
     return ok;
+}
+
+// ---------------------------------------------------------------------------
+// CMOS clock
+
+// Days since 1970-01-01 for a proleptic Gregorian date, and back
+// (H. Hinnant's days_from_civil / civil_from_days).
+static int64_t daysFromCivil(int64_t y, unsigned m, unsigned d)
+{
+    y -= m <= 2;
+    const int64_t  era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = (unsigned)(y - era * 400);
+    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + (int64_t)doe - 719468;
+}
+
+static void civilFromDays(int64_t z, int64_t *y, unsigned *m, unsigned *d)
+{
+    z += 719468;
+    const int64_t  era = (z >= 0 ? z : z - 146096) / 146097;
+    const unsigned doe = (unsigned)(z - era * 146097);
+    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const unsigned mp = (5 * doy + 2) / 153;
+    *d = doy - (153 * mp + 2) / 5 + 1;
+    *m = mp < 10 ? mp + 3 : mp - 9;
+    *y = (int64_t)yoe + era * 400 + (*m <= 2);
+}
+
+static bool decodeRtcField(UInt8 v, bool bcd, unsigned *out)
+{
+    if (!bcd) {
+        *out = v;
+        return true;
+    }
+    if ((v & 0x0F) > 9 || (v >> 4) > 9) {
+        return false;
+    }
+    *out = (v >> 4) * 10 + (v & 0x0F);
+    return true;
+}
+
+// Index write, then data read: the same two calls AppleRTC::rtcRead makes on
+// the same device. Bit 7 of the index (NMI disable on Intel) stays 0, as in
+// AppleRTC.
+static UInt8 cmosRead(IOACPIPlatformDevice *dev, UInt16 indexPort, UInt8 reg)
+{
+    dev->ioWrite8(indexPort, (UInt8)(reg & 0x7F), nullptr);
+    return dev->ioRead8((UInt16)(indexPort + 1), nullptr);
+}
+
+// Reads registers 0x00-0x0B and 0x0D under AppleRTC's spin lock, at a moment
+// when register A shows no update in progress (UIP clear guarantees at least
+// 244 us before the next update; the reads take a few microseconds).
+// regs[0x0C] is set to 0 and is not read.
+// `given` is the AppleRTC passed to the publish notification handler; without
+// it the service is looked up (sleep/wake handlers).
+bool UltraProbe::readRtc(IOService *given, UInt8 regs[kRtcRegs], char *why, size_t whySize)
+{
+    IOService *rtc = given;
+    if (rtc) {
+        rtc->retain();
+    } else {
+        OSDictionary *match = IOService::serviceMatching(fRtcClass);
+        rtc = match ? IOService::copyMatchingService(match) : nullptr;
+        OSSafeReleaseNULL(match);
+    }
+    if (!rtc) {
+        snprintf(why, whySize, "no %s service", fRtcClass);
+        return false;
+    }
+
+    bool ok = false;
+    do {
+        const char *cls = rtc->getMetaClass() ? rtc->getMetaClass()->getClassName() : nullptr;
+        if (!cls || strcmp(cls, fRtcClass)) {
+            snprintf(why, whySize, "service class %s is not %s", cls ? cls : "?", fRtcClass);
+            break;
+        }
+        IOACPIPlatformDevice *dev = OSDynamicCast(IOACPIPlatformDevice, rtc->getProvider());
+        if (!dev) {
+            snprintf(why, whySize, "%s provider is not an ACPI device", fRtcClass);
+            break;
+        }
+        IODeviceMemory *mem = dev->getDeviceMemoryWithIndex(0);
+        if (!mem || mem->getPhysicalAddress() != fRtcIndexPort || mem->getLength() < 2) {
+            snprintf(why, whySize, "RTC device ports are not 0x%x", fRtcIndexPort);
+            break;
+        }
+
+        // Private fields of AppleRTC. The lock is used only when the two
+        // neighbouring fields hold what this build is known to keep there.
+        const UInt8  *obj = reinterpret_cast<const UInt8 *>(rtc);
+        IOService    *fieldDev = *reinterpret_cast<IOService *const *>(obj + fRtcProviderOffset);
+        UInt32        fieldPort = *reinterpret_cast<const UInt32 *>(obj + fRtcPortOffset);
+        IOSimpleLock *lock = *reinterpret_cast<IOSimpleLock *const *>(obj + fRtcLockOffset);
+        if (fieldDev != dev || fieldPort != fRtcIndexPort) {
+            snprintf(why, whySize, "%s layout differs (+0x%x=%p, +0x%x=0x%x)", fRtcClass,
+                     fRtcProviderOffset, fieldDev, fRtcPortOffset, fieldPort);
+            break;
+        }
+        if ((uintptr_t)lock < 0xffffff8000000000ULL) {
+            snprintf(why, whySize, "%s lock at +0x%x is %p", fRtcClass, fRtcLockOffset, lock);
+            break;
+        }
+
+        const UInt16 port = (UInt16)fRtcIndexPort;
+        for (unsigned attempt = 0; attempt < 20 && !ok; attempt++) {
+            IOInterruptState is = IOSimpleLockLockDisableInterrupt(lock);
+            UInt8 regA = cmosRead(dev, port, 0x0A);
+            if (!(regA & 0x80)) {
+                for (UInt8 i = 0; i <= 0x0B; i++) {
+                    regs[i] = cmosRead(dev, port, i);
+                }
+                regs[0x0C] = 0;
+                regs[0x0D] = cmosRead(dev, port, 0x0D);
+                ok = true;
+            }
+            IOSimpleLockUnlockEnableInterrupt(lock, is);
+            if (!ok) {
+                IOSleep(1);
+            }
+        }
+        if (!ok) {
+            snprintf(why, whySize, "update in progress (UIP) on 20 attempts");
+        }
+    } while (false);
+
+    rtc->release();
+    return ok;
+}
+
+void UltraProbe::dumpRtc(const char *when, IOService *rtc)
+{
+    UInt8 r[kRtcRegs];
+    char  why[112] = "";
+    char  line[288];
+    if (!readRtc(rtc, r, why, sizeof(why))) {
+        snprintf(line, sizeof(line), "UP: c%u %s rtc not read: %s", fCycle, when, why);
+        record(line);
+        return;
+    }
+    clock_sec_t  secs = 0;
+    clock_usec_t usecs = 0;
+    clock_get_calendar_microtime(&secs, &usecs);
+
+    // Register B: bit 7 SET, 6 PIE, 5 AIE, 4 UIE, 3 SQWE, 2 DM (1 = binary),
+    // 1 24/12 (1 = 24-hour), 0 DSE. Register D bit 7 VRT, bits 5:0 date alarm.
+    const UInt8 regB = r[0x0B], regD = r[0x0D];
+    const bool  bcd = !(regB & 0x04);
+    const bool  h24 = (regB & 0x02) != 0;
+    snprintf(line, sizeof(line),
+             "UP: c%u %s rtc sec=%02x/%02x min=%02x/%02x hour=%02x/%02x wday=%02x day=%02x mon=%02x year=%02x"
+             " A=%02x B=%02x D=%02x (%s %s%s%s%s%s%s%s%s)",
+             fCycle, when, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9],
+             r[0x0A], regB, regD, h24 ? "24h" : "12h", bcd ? "bcd" : "bin",
+             (regB & 0x80) ? " SET" : "", (regB & 0x40) ? " PIE" : "", (regB & 0x20) ? " AIE" : "",
+             (regB & 0x10) ? " UIE" : "", (regB & 0x08) ? " SQWE" : "", (regB & 0x01) ? " DSE" : "",
+             (regD & 0x80) ? " VRT" : " no-VRT");
+    record(line);
+
+    int64_t  sy;
+    unsigned sm, sd;
+    civilFromDays((int64_t)(secs / 86400), &sy, &sm, &sd);
+    const unsigned sod = (unsigned)(secs % 86400);
+
+    unsigned sec = 0, min = 0, hour = 0, day = 0, mon = 0, year = 0;
+    UInt8    hourRaw = r[4];
+    bool     pm = false;
+    if (!h24) {
+        pm = (hourRaw & 0x80) != 0;
+        hourRaw &= 0x7F;
+    }
+    bool valid = decodeRtcField(r[0], bcd, &sec) && decodeRtcField(r[2], bcd, &min) &&
+                 decodeRtcField(hourRaw, bcd, &hour) && decodeRtcField(r[7], bcd, &day) &&
+                 decodeRtcField(r[8], bcd, &mon) && decodeRtcField(r[9], bcd, &year);
+    if (valid && !h24) {
+        valid = hour >= 1 && hour <= 12;
+        hour = (hour % 12) + (pm ? 12 : 0);
+    }
+    valid = valid && sec < 60 && min < 60 && hour < 24 && day >= 1 && day <= 31 && mon >= 1 && mon <= 12;
+
+    if (valid) {
+        int64_t rtcSecs = daysFromCivil(2000 + (int64_t)year, mon, day) * 86400 +
+                          hour * 3600 + min * 60 + sec;
+        int64_t diff = rtcSecs - (int64_t)secs;
+        snprintf(line, sizeof(line),
+                 "UP: c%u %s rtc time %04u-%02u-%02u %02u:%02u:%02u (as %s) sys %04lld-%02u-%02u %02u:%02u:%02uZ diff %c%llds",
+                 fCycle, when, 2000 + year, mon, day, hour, min, sec, h24 ? "24h" : "12h",
+                 (long long)sy, sm, sd, sod / 3600, (sod / 60) % 60, sod % 60,
+                 diff < 0 ? '-' : '+', (long long)(diff < 0 ? -diff : diff));
+    } else {
+        snprintf(line, sizeof(line),
+                 "UP: c%u %s rtc time not valid as %s %s; sys %04lld-%02u-%02u %02u:%02u:%02uZ",
+                 fCycle, when, h24 ? "24h" : "12h", bcd ? "bcd" : "bin",
+                 (long long)sy, sm, sd, sod / 3600, (sod / 60) % 60, sod % 60);
+    }
+    record(line);
 }
 
 void UltraProbe::dumpPci(const char *when)
