@@ -3,6 +3,8 @@
  * _WAK for UltraProbe. Use instead of SSDT-UltraSleep, not together with it.
  *
  * _PTS: snapshot (PA..), clear PCH S210..S212 by writing back their set bits,
+ *       PCH PM1 status wake events 0x4500 (PCIEXP_WAKE_STS, RTC_STS,
+ *       PWRBTN_STS; see SSDT-UltraSleep),
  *       PCH S200 0x46800 (as PL6B/PL6E), then SoC 0x186C 0x6800 (GPE 0x6E,
  *       0x6D, 0x6B), snapshot (PB..), original _PTS (ZPTS), snapshot (PC..).
  * _WAK: snapshot (WA..), then the original _WAK (ZWAK).
@@ -73,6 +75,12 @@ DefinitionBlock ("", "SSDT", 2, "ULTRA", "UltraSlD", 0x00001000)
         WPM1,   16
     }
 
+    // PCH PM1 status (PCH ACPI base + 0), used only after the base check.
+    OperationRegion (UPM1, SystemIO, \_SB.PRR2.ABAS, 0x02)
+    Field (UPM1, WordAcc, NoLock, WriteAsZeros)
+    {
+        UPS1,   16
+    }
     OperationRegion (SGP0, SystemIO, 0x186C, 0x14)
     Field (SGP0, DWordAcc, NoLock, Preserve)
     {
@@ -105,6 +113,8 @@ DefinitionBlock ("", "SSDT", 2, "ULTRA", "UltraSlD", 0x00001000)
                 \_SB.PRR2.S211 = Local0
                 Local0 = \_SB.PRR2.S212
                 \_SB.PRR2.S212 = Local0
+                // PCH PM1 status: wake events left by the last wake.
+                UPS1 = 0x4500
                 // PCH first tier, the bits PL6B and PL6E clear.
                 \_SB.PRR2.S200 = 0x00046800
             }

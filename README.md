@@ -64,8 +64,10 @@ register values and kernel log lines that show them, are in
 before the original one runs:
 
 1. writes back the set bits of the PCH second-tier status registers
-   (`\_SB.PRR2.S210`-`S212`) and the bits `0x46800` of the PCH first-tier
-   register (`S200`) - what the firmware handlers `PL6B`/`PL6E` do;
+   (`\_SB.PRR2.S210`-`S212`), clears the wake events in the PCH PM1 status
+   register (PCH base + 0: `PCIEXP_WAKE_STS`, `RTC_STS`, `PWRBTN_STS`, value
+   `0x4500`) and the bits `0x46800` of the PCH first-tier register (`S200`) -
+   the `S2xx` part is what the firmware handlers `PL6B`/`PL6E` do;
 2. then writes `0x6800` to the SoC GPE0 status register at `0x186C`
    (GPE `0x6B`, `0x6D`, `0x6E`). The SoC bits clear only after the PCH bits.
 
