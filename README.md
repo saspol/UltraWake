@@ -214,9 +214,54 @@ dumped table the way OpenCore does, to check the patches before booting.
 
 ## Status
 
-Tested on one machine: Gigabyte Z890 AORUS ELITE WIFI7, BIOS F17, Intel Core
-Ultra 200S (Arrow Lake-S), AMD Radeon RX 6900 XT, macOS 15.8.1, OpenCore
-1.0.8. Not yet tested: long sleep, wake by timer.
+Tested on one machine: Gigabyte Z890 AORUS ELITE WIFI7 (BIOS F17, since
+December 2026 F21d), Intel Core Ultra 200S (Arrow Lake-S), AMD Radeon RX 6900
+XT, macOS 15.8.1-15.8.3, OpenCore 1.0.8. On F21d: a 10-hour sleep with
+hourly maintenance wakes by the RTC alarm; the wakes stayed DarkWake, and
+after each of them the next sleep ended 15-20 s later. The PCH PM1 status
+clearing (see the changelog) is meant for that and is not yet tested on the
+machine.
+
+## Changelog
+
+Changes since the first version (2026-10-19).
+
+### 2026-12-02
+
+- **UltraSleep on BIOS F20 and F21d.** `UltraSleep/OpenCore-patches.plist`
+  has every patch that checks a table length twice, for F17 and for F20/F21d.
+  Before, after the board was updated to F21d the F17 entries were skipped:
+  `PRR2` described port 0 again and SSDT-UltraSleep did not load
+  (`AE_ALREADY_EXISTS` for `_PTS`).
+- **UltraSleep: DSDT patch for `\RPTS`.** BIOS F20/F21d read `\DTFS` in
+  `_PTS` on every sleep (F17 only on shutdown). `DTFS` is declared only by the
+  SSDT of a discrete Thunderbolt controller, so without one `_PTS` stopped with
+  `AE_NOT_FOUND` before `SPTS` (power-on of the Type-C/Thunderbolt
+  controllers before sleep) and the TPM notification. The patch turns this one
+  check into a check that is always false; `DTFS` stays undeclared and the
+  other tables behave as before.
+- **UltraSleep: PCH PM1 wake status.** `_PTS` also writes `0x4500` to the PCH
+  PM1 status register (`PCIEXP_WAKE_STS`, `RTC_STS`, `PWRBTN_STS`). After every
+  wake by the RTC alarm `RTC_STS` stayed set there, and the next sleep ended
+  15-20 s after it started. Checked in acpiexec on the F17 and F21d tables;
+  not yet tested on the machine.
+
+### 2026-12-01
+
+- **UltraProbe 1.1.0** records the CMOS clock registers (time, alarm, control
+  registers A, B, D) on sleep, DarkWake, full wake and once at boot, with the
+  time they encode and its difference from the system clock. To read them it
+  writes the CMOS index register, under AppleRTC's own lock; rule 5 of
+  [AGENTS.md](AGENTS.md) allows this one write.
+
+### 2026-10-19 (after the first version)
+
+- Documentation for coding agents: [AGENTS.md](AGENTS.md), `CLAUDE.md`, the
+  starting prompt and the steps in
+  [docs/diagnose-with-an-agent.md](docs/diagnose-with-an-agent.md);
+  corrections after a full review.
+- README: the table lengths of BIOS F20 and the silent skip of a patch whose
+  length does not match.
 
 ## License
 
