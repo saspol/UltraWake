@@ -243,8 +243,7 @@ Changes since the first version (2026-10-19).
 - **UltraSleep: PCH PM1 wake status.** `_PTS` also writes `0x4500` to the PCH
   PM1 status register (`PCIEXP_WAKE_STS`, `RTC_STS`, `PWRBTN_STS`). After every
   wake by the RTC alarm `RTC_STS` stayed set there, and the next sleep ended
-  15-20 s after it started. Checked in acpiexec on the F17 and F21d tables;
-  not yet tested on the machine.
+  15-20 s after it started.
 
 ### 2026-12-01
 
