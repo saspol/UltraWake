@@ -3,7 +3,7 @@
  *
  * Arrow Lake-S / Z890 has two PMCs: the SoC PMC at ACPI base 0x1800 (FADT,
  * DSDT PMBA) and the Z890 PCH PMC at \_SB.PC02.ABAS (0x8C00 on the Gigabyte
- * Z890 AORUS ELITE WIFI7, BIOS F17). The PchGpe SSDT describes the PCH
+ * Z890 AORUS ELITE WIFI7, BIOS F17 and F21d). The PchGpe SSDT describes the PCH
  * second-tier GPE registers as \_SB.PRR2.S210..S212 / S200 at that base and
  * clears them in \_GPE._L6B / _L6E.
  *
@@ -27,12 +27,16 @@
  * (bit 8), the status bits that can wake the system; WAK_STS and the other
  * bits are written as 0 and do not change.
  *
- * Requires two OpenCore ACPI patches (UltraSleep/OpenCore-patches.plist):
+ * Requires these OpenCore ACPI patches (UltraSleep/OpenCore-patches.plist):
  *   - PchGpe SSDT: Name (ABAS, 0x8C00) in Device (PRR2). The table sets ABAS
  *     with a module-level Store that the macOS ACPICA skips, so PRR2 points
  *     at I/O port 0 without the patch.
  *   - DSDT: _PTS -> ZPTS.
- * Both patches are bound to the table lengths of BIOS F17.
+ *   - DSDT: in \RPTS, If ((DTFS == One)) -> If ((0x0000 == 0x01)), so that
+ *     the original _PTS (ZPTS) does not stop on the undeclared DTFS (every
+ *     sleep on BIOS F20/F21d, shutdown on F17).
+ * Each patch is bound to table lengths; the file has entries for BIOS F17
+ * and F20/F21d.
  */
 DefinitionBlock ("", "SSDT", 2, "ULTRA", "UltraSlp", 0x00001000)
 {

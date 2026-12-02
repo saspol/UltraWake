@@ -71,6 +71,46 @@
 				<key>BaseSkip</key>
 				<integer>0</integer>
 				<key>Comment</key>
+				<string>UltraSleep: PchGpe SSDT PRR2 Name (ABAS, 0x8C00) - macOS skips the module-level Store from \_SB.PC02.ABAS (Z890, BIOS F20/F21d)</string>
+				<key>Count</key>
+				<integer>1</integer>
+				<key>Enabled</key>
+				<true/>
+				<key>Find</key>
+				<data>
+				CEFCQVMAcFwvA19TQl9QQzAyQUJBU0FCQVM=
+				</data>
+				<key>Limit</key>
+				<integer>0</integer>
+				<key>Mask</key>
+				<data>
+				</data>
+				<key>OemTableId</key>
+				<data>
+				UGNoR3BlIAA=
+				</data>
+				<key>Replace</key>
+				<data>
+				CEFCQVMLAIyjo6Ojo6Ojo6Ojo6Ojo6Ojo6M=
+				</data>
+				<key>ReplaceMask</key>
+				<data>
+				</data>
+				<key>Skip</key>
+				<integer>0</integer>
+				<key>TableLength</key>
+				<integer>11734</integer>
+				<key>TableSignature</key>
+				<data>
+				U1NEVA==
+				</data>
+			</dict>
+			<dict>
+				<key>Base</key>
+				<string></string>
+				<key>BaseSkip</key>
+				<integer>0</integer>
+				<key>Comment</key>
 				<string>UltraSleep: DSDT _PTS to ZPTS - SSDT-UltraSleep clears the PCH wake source before sleep (BIOS F17)</string>
 				<key>Count</key>
 				<integer>1</integer>
@@ -111,6 +151,126 @@
 				<key>BaseSkip</key>
 				<integer>0</integer>
 				<key>Comment</key>
+				<string>UltraSleep: DSDT _PTS to ZPTS - SSDT-UltraSleep clears the PCH wake source before sleep (BIOS F20/F21d)</string>
+				<key>Count</key>
+				<integer>1</integer>
+				<key>Enabled</key>
+				<true/>
+				<key>Find</key>
+				<data>
+				FEMFX1BUUwE=
+				</data>
+				<key>Limit</key>
+				<integer>0</integer>
+				<key>Mask</key>
+				<data>
+				</data>
+				<key>OemTableId</key>
+				<data>
+				QSBNIEkgAAA=
+				</data>
+				<key>Replace</key>
+				<data>
+				FEMFWlBUUwE=
+				</data>
+				<key>ReplaceMask</key>
+				<data>
+				</data>
+				<key>Skip</key>
+				<integer>0</integer>
+				<key>TableLength</key>
+				<integer>608640</integer>
+				<key>TableSignature</key>
+				<data>
+				RFNEVA==
+				</data>
+			</dict>
+			<dict>
+				<key>Base</key>
+				<string></string>
+				<key>BaseSkip</key>
+				<integer>0</integer>
+				<key>Count</key>
+				<integer>1</integer>
+				<key>Enabled</key>
+				<true/>
+				<key>Find</key>
+				<data>
+				k0RURlMBCFJTVEc=
+				</data>
+				<key>Replace</key>
+				<data>
+				kwsAAAoBCFJTVEc=
+				</data>
+				<key>Limit</key>
+				<integer>0</integer>
+				<key>Mask</key>
+				<data>
+				</data>
+				<key>OemTableId</key>
+				<data>
+				QSBNIEkgAAA=
+				</data>
+				<key>ReplaceMask</key>
+				<data>
+				</data>
+				<key>Skip</key>
+				<integer>0</integer>
+				<key>TableSignature</key>
+				<data>
+				RFNEVA==
+				</data>
+				<key>TableLength</key>
+				<integer>608545</integer>
+				<key>Comment</key>
+				<string>UltraSleep: \RPTS If ((DTFS == One)) to If ((0x0000 == 0x01)) - DTFS exists only with the discrete Thunderbolt SSDT; _PTS reads it on shutdown and aborts without it (BIOS F17)</string>
+			</dict>
+			<dict>
+				<key>Base</key>
+				<string></string>
+				<key>BaseSkip</key>
+				<integer>0</integer>
+				<key>Count</key>
+				<integer>1</integer>
+				<key>Enabled</key>
+				<true/>
+				<key>Find</key>
+				<data>
+				k0RURlMBCFJTVEc=
+				</data>
+				<key>Replace</key>
+				<data>
+				kwsAAAoBCFJTVEc=
+				</data>
+				<key>Limit</key>
+				<integer>0</integer>
+				<key>Mask</key>
+				<data>
+				</data>
+				<key>OemTableId</key>
+				<data>
+				QSBNIEkgAAA=
+				</data>
+				<key>ReplaceMask</key>
+				<data>
+				</data>
+				<key>Skip</key>
+				<integer>0</integer>
+				<key>TableSignature</key>
+				<data>
+				RFNEVA==
+				</data>
+				<key>TableLength</key>
+				<integer>608640</integer>
+				<key>Comment</key>
+				<string>UltraSleep: \RPTS If ((DTFS == One)) to If ((0x0000 == 0x01)) - DTFS exists only with the discrete Thunderbolt SSDT; _PTS reads it on every sleep and aborts without it (BIOS F20/F21d)</string>
+			</dict>
+			<dict>
+				<key>Base</key>
+				<string></string>
+				<key>BaseSkip</key>
+				<integer>0</integer>
+				<key>Comment</key>
 				<string>UltraSleep debug: DSDT _WAK to ZWAK - only for SSDT-UltraSleep-Debug (BIOS F17)</string>
 				<key>Count</key>
 				<integer>1</integer>
@@ -140,6 +300,46 @@
 				<integer>0</integer>
 				<key>TableLength</key>
 				<integer>608545</integer>
+				<key>TableSignature</key>
+				<data>
+				RFNEVA==
+				</data>
+			</dict>
+			<dict>
+				<key>Base</key>
+				<string></string>
+				<key>BaseSkip</key>
+				<integer>0</integer>
+				<key>Comment</key>
+				<string>UltraSleep debug: DSDT _WAK to ZWAK - only for SSDT-UltraSleep-Debug (BIOS F20/F21d)</string>
+				<key>Count</key>
+				<integer>1</integer>
+				<key>Enabled</key>
+				<false/>
+				<key>Find</key>
+				<data>
+				FEQEX1dBSwE=
+				</data>
+				<key>Limit</key>
+				<integer>0</integer>
+				<key>Mask</key>
+				<data>
+				</data>
+				<key>OemTableId</key>
+				<data>
+				QSBNIEkgAAA=
+				</data>
+				<key>Replace</key>
+				<data>
+				FEQEWldBSwE=
+				</data>
+				<key>ReplaceMask</key>
+				<data>
+				</data>
+				<key>Skip</key>
+				<integer>0</integer>
+				<key>TableLength</key>
+				<integer>608640</integer>
 				<key>TableSignature</key>
 				<data>
 				RFNEVA==

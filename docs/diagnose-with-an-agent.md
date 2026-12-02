@@ -99,8 +99,10 @@ Steps marked **You:** need your hands; the agent tells you when.
    - `soc@1800`: is the last `G0S` dword `0x4800` and still set in the next
      `sleep` snapshot?
 
-4. **Adapt and test UltraSleep.** The agent sets your PCH base and table
-   lengths in `UltraSleep/OpenCore-patches.plist`, checks that each `Find`
+4. **Adapt and test UltraSleep.** The agent sets your PCH base and adds
+   entries with your table lengths to `UltraSleep/OpenCore-patches.plist`
+   (it has entries for BIOS F17 and F20/F21d of the Gigabyte Z890 AORUS
+   ELITE WIFI7), checks that each `Find`
    occurs exactly once in your tables, applies the patches with
    `tools/ocpatch.py` and runs `_PTS` in `acpiexec`, then installs it.
    **You:** reboot and repeat the double sleep; the second sleep must not end

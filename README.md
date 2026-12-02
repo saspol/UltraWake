@@ -2,7 +2,7 @@
 
 Sleep and wake fixes for macOS on **Intel Core Ultra 200S desktop processors
 (Arrow Lake-S, LGA 1851) on motherboards with the Intel Z890 chipset**.
-Found and tested on a Gigabyte Z890 AORUS ELITE WIFI7 (BIOS F17) with
+Found and tested on a Gigabyte Z890 AORUS ELITE WIFI7 (BIOS F17 and F21d) with
 macOS 15 Sequoia and OpenCore 1.0.8.
 
 > **Only for Core Ultra 200S + Z890.** The fix depends on the two power
@@ -25,7 +25,7 @@ The project has three parts:
 
 | Part | What it is | What it fixes |
 |---|---|---|
-| **UltraSleep** | an SSDT and two OpenCore ACPI patches | every sleep after the first one ends by itself within about 10-20 seconds |
+| **UltraSleep** | an SSDT and OpenCore ACPI patches | every sleep after the first one ends by itself within about 10-20 seconds |
 | **UltraScreenWake** | a kernel extension | a key press wakes the machine, but the screen stays off until a second key press |
 | **UltraProbe** | a diagnostic kernel extension | nothing; it records the registers that show why the machine woke and the CMOS clock registers |
 
@@ -75,17 +75,21 @@ The PCH part runs only while `\_SB.PRR2.ABAS` (set by the patch below) equals
 the base the firmware gave the PCH (`\_SB.PC02.ABAS`), so after a BIOS change
 the table does not write to ports that belong to something else.
 
-It needs two OpenCore ACPI patches, both in
+It needs these OpenCore ACPI patches, all in
 `UltraSleep/OpenCore-patches.plist`:
 
 | Patch | Table | Why |
 |---|---|---|
 | `Name (ABAS, 0x8C00)` in `Device (PRR2)` | PchGpe SSDT | macOS skips the module-level `Store` that sets it |
 | `_PTS` → `ZPTS` | DSDT | lets SSDT-UltraSleep provide `_PTS` and call the original |
+| `If ((DTFS == One))` in `\RPTS` → `If ((0x0000 == 0x01))` | DSDT | `DTFS` is declared only by the SSDT of a discrete Thunderbolt controller; without it the original `_PTS` stops with `AE_NOT_FOUND` before `SPTS` and the TPM notification - on every sleep with BIOS F20/F21d, on shutdown with F17 |
 
-Both patches carry the table lengths of BIOS F17 (`TableLength`) and do
-nothing on a BIOS with other table lengths. The value `0x8C00` is this
-board's PCH base; check yours before using it (see *Other Z890 boards*).
+Each patch is in the file twice: with the table lengths of BIOS F17 (DSDT
+608545, PchGpe SSDT 11475) and of F20/F21d (608640, 11734; the DSDT and the
+PchGpe SSDT of F20 and F21d are byte-identical). OpenCore applies only the
+entry whose `TableLength` matches; on a BIOS with other table lengths none
+applies, without any message. The value `0x8C00` is this board's PCH base;
+check yours before using it (see *Other Z890 boards*).
 
 `SSDT-UltraSleep-Debug.aml` is the same table plus register snapshots in
 `_PTS` and `_WAK` for UltraProbe. It needs the third patch in the file,
@@ -109,8 +113,7 @@ It only reads hardware (one I/O port read per DarkWake). Any USB wake sets the
 XHCI bit, so a mouse or another USB device that wakes the machine turns the
 screen on too. Wakes from the timer, the power button or the network do not
 set that bit and stay as macOS decides; Power Nap and maintenance wakes stay
-dark. (This follows from the registers; the timer wake has not been tested
-yet.)
+dark. (Checked on BIOS F21d: wakes by the RTC alarm stayed DarkWake.)
 
 Settings (personality properties in `Info.plist`):
 
@@ -179,16 +182,15 @@ different values. Check these first:
   UltraScreenWake in IORegistry. If yours differs, change bytes 7-8 of the
   ABAS patch's `Replace`: it starts with `08 41 42 41 53 0B 00 8C`, where
   `0B` is the word prefix and `00 8C` is `0x8C00` little endian.
-- **Table lengths.** The patches check `TableLength` (DSDT 608545, PchGpe
-  11475 on F17). Dump your original tables (OpenCore DEBUG build,
-  `SysReport`; see step 2 of
-  [docs/diagnose-with-an-agent.md](docs/diagnose-with-an-agent.md)), check
-  that the `Find` bytes occur exactly once, and set your lengths. A patch
-  whose `TableLength` does not match is skipped without any message, so
-  after a BIOS update the fix stops working until the lengths are updated.
-  For BIOS F20 of the same board, checked against the tables in the F20
-  image: DSDT 608640, PchGpe SSDT 11734; every `Find` occurs once and lands
-  in the same methods as on F17.
+- **Table lengths.** The patches check `TableLength`; the file has entries
+  for F17 (DSDT 608545, PchGpe 11475) and F20/F21d (608640, 11734) of this
+  board. Dump your original tables (OpenCore DEBUG build, `SysReport`; see
+  step 2 of [docs/diagnose-with-an-agent.md](docs/diagnose-with-an-agent.md)),
+  check that the `Find` bytes occur exactly once, and add entries with your
+  lengths. A patch whose `TableLength` does not match is skipped without any
+  message, so after a BIOS update the fix stops working until entries for the
+  new lengths are added: `PRR2` describes port 0 again and SSDT-UltraSleep
+  does not load (`AE_ALREADY_EXISTS` for `_PTS`, which is not renamed).
 - **SoC base.** `0x1800` (FADT PM1a event block). SSDT-UltraSleep has
   `0x186C` = `0x1800 + 0x6C` as the address of `OperationRegion (USG0, …)`;
   UltraProbe reads it from `SoCACPIBase`.

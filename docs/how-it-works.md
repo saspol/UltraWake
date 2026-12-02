@@ -1,7 +1,7 @@
 # How it works
 
 Findings from the investigation on an Intel Core Ultra 200S (Arrow Lake-S)
-desktop with a Gigabyte Z890 AORUS ELITE WIFI7 (BIOS F17), macOS 15.8.1
+desktop with a Gigabyte Z890 AORUS ELITE WIFI7 (BIOS F17, later F21d), macOS 15.8.1
 (xnu-11417.140.69), OpenCore 1.0.8. Register values come from UltraProbe and
 its predecessors; kernel log lines come from the
 `PMRD:` power management log (`log show --predicate 'process == "kernel"'`).
@@ -170,3 +170,42 @@ every DarkWake would be promoted.
   `IOPCIDevice::configRead32(IOPCIAddressSpace, offset)` on any device on the
   same bus goes to the host bridge, the same path the IOPCIFamily configurator
   uses to probe empty slots.
+
+## 6. BIOS F20 and F21d
+
+The DSDT (608640 bytes) and the PchGpe SSDT (11734 bytes) of F20 and F21d are
+byte-identical (tables taken from the BIOS images); F17 has 608545 and 11475.
+Every `Find` of the UltraSleep patches occurs once in them and lands in the
+same method as on F17, so `OpenCore-patches.plist` has each patch with both
+lengths.
+
+F20/F21d moved one check in `\RPTS`, which the original `_PTS` calls on every
+sleep. In F17 it is inside `If ((Arg0 == 0x05))`; in F20/F21d it runs for
+every sleep state:
+
+```
+If ((DTFS == One))      // AML: A0 .. 93 'DTFS' 01, then Name (RSTG, ...)
+{
+    ... \PPIN.OFF (PWRG), \PPIN.ON (RSTG)    // discrete Thunderbolt power
+}
+If (CondRefOf (\_SB.TPM.PTS)) { \_SB.TPM.PTS (Arg0) }
+SPTS (Arg0)             // TCSS: TCON / TG0N / TG1N before sleep
+...
+```
+
+`DTFS` is a field of the SSDT `DTbtSsdt`, which the firmware installs only
+with a discrete Thunderbolt controller; the other tables reference it with
+`External` or behind `CondRefOf (\DTFS)`. Without that SSDT the read fails
+with `AE_NOT_FOUND [\RPTS.DTFS]`, and `_PTS` stops before the TPM notification
+and `SPTS` (acpiexec on the F21d tables: `\_PTS 3` fails; on F17 `\_PTS 5`
+fails the same way).
+
+Declaring `DTFS` in an SSDT is not a fix: then the `CondRefOf (\DTFS)` blocks
+of the platform SSDTs (`MtlS_2DP`, `TbtTypeC`) run and fail on `RPT0`/`RPS0`,
+which also exist only in `DTbtSsdt` (`Namespace lookup failure,
+AE_NOT_FOUND` at boot in macOS). The patch therefore replaces the six bytes
+`93 'DTFS' 01` of this one `If` with `93 0B 0000 0A 01` (`If ((0x0000 ==
+0x01))`, always false); the pattern with the following `Name (RSTG` occurs
+once in F17 and F21d. With the patch, `\_PTS 3`, `\_PTS 5` and `\_WAK 3` run
+without `AE_` errors in acpiexec on both, and the machine boots with the same
+ACPI messages as before.
