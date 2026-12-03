@@ -70,24 +70,19 @@ Measured with the probe (`G0S` = GPE0 status, `G1S` = GPE1 status):
 With the bits still set, the next S3 entry wakes the machine at once
 (9-17 s after "Entering Sleep state" in the power log).
 
-A wake by the RTC alarm (a maintenance wake) takes a second path: it sets
-`RTC_STS` (bit 10) in the PCH PM1 status register (PCH base + 0, `0x8C00`),
-and macOS, which clears PM1 status only in the SoC PMC (`0x1800`), leaves it
-set. With the S2xx bits cleared, the next sleep still ended 15-20 s after it
-started, with the wake reason of GPE `0x6B`, after every RTC wake (BIOS F17
-and F21d):
+Open: a wake by the RTC alarm (a maintenance wake) sets `RTC_STS` (bit 10) in
+the PCH PM1 status register (PCH base + 0, `0x8C00`), which macOS does not
+clear (it clears PM1 status only in the SoC PMC at `0x1800`). With
+SSDT-UltraSleep the next sleep still ended 15-20 s after it started, with the
+wake reason of GPE `0x6B`, after every RTC wake (BIOS F17 and F21d); the
+sleep after that lasted until the next alarm:
 
 | Moment (probe) | PCH PM1 status/enable | PCH `S200`, `S210` | SoC `0x186C` |
 |---|---|---|---|
 | DarkWake by the RTC alarm | `0x0400`/`0x0400` | `0`, `0` | `0x4800` |
 | DarkWake 15-20 s after the next sleep | `0x0000`/`0x0400` | `0`, `0` | `0` |
 
-After that second wake the following sleep lasted until the next alarm.
-`_PTS` therefore also writes `0x4500` to the PCH PM1 status: the
-write-one-to-clear bits `PCIEXP_WAKE_STS` (14), `RTC_STS` (10) and
-`PWRBTN_STS` (8), the PM1 events that can wake the system. `WAK_STS` and the
-other bits are written as 0 and keep their value. This clearing is checked in acpiexec
-on the F17 and F21d tables; the test on the machine is pending.
+Clearing that register in `_PTS` is not a fix; see section 3.
 
 ## 3. What did not work, and why
 
@@ -96,6 +91,7 @@ on the F17 and F21d tables; the test on the machine is pending.
 | `PRR2.ABAS = 0x1800` and clearing in `_PTS` | no change | `0x1800` is the SoC block; `S210`-`S212` there are the SoC GPE1 registers |
 | writing `0x6800` to SoC `0x186C` (from AML and with `outl`) | bits stay `0x4800` | the SoC bits follow the PCH: they clear only after the PCH bits |
 | clearing PCH `S210`/`S200` (base `0x8C00`), then SoC | **works**, `0x186C` reads 0 after the write | - |
+| also writing `0x4500` to PCH PM1 status in `_PTS` (`PCIEXP_WAKE_STS`, `RTC_STS`, `PWRBTN_STS`; 2026-12-02, BIOS F21d) | after an RTC wake the next sleep no longer ended after 15-20 s, but the wake from that sleep hung in the firmware: fans on, no picture, power cut needed; at the next boot macOS reported "Sleep Wake failure in EFI", code `0x00000000 0x0000001f` (last kernel trace point: system asleep) | not established from one case; the build on the machine also changed PCH PM1 enable. Removed on 2026-12-03 |
 
 ## 4. DarkWake
 

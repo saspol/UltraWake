@@ -15,17 +15,9 @@
  * be cleared only after the PCH bits.
  *
  * _PTS: if \_SB.PRR2.ABAS equals the firmware base \_SB.PC02.ABAS, write back
- *       the set bits of PCH S210..S212, clear the wake events in PCH PM1
- *       status, write the PL6B/PL6E bits 0x46800 of PCH S200 (all
- *       write-one-to-clear), then write 0x6800 (GPE 0x6E, 0x6D, 0x6B) to SoC
- *       GPE0 0x186C; then run the original _PTS (ZPTS).
- *
- * PCH PM1 status (PCH base + 0) keeps the wake events of the PCH PMC, which
- * macOS does not manage: after a wake by the RTC alarm, RTC_STS (bit 10)
- * stays set and the next sleep ends 15-20 s after it starts (GPE 0x6B). The
- * write clears PCIEXP_WAKE_STS (bit 14), RTC_STS (bit 10) and PWRBTN_STS
- * (bit 8), the status bits that can wake the system; WAK_STS and the other
- * bits are written as 0 and do not change.
+ *       the set bits of PCH S210..S212 and the PL6B/PL6E bits 0x46800 of PCH
+ *       S200 (write-one-to-clear), then write 0x6800 (GPE 0x6E, 0x6D, 0x6B) to
+ *       SoC GPE0 0x186C; then run the original _PTS (ZPTS).
  *
  * Requires these OpenCore ACPI patches (UltraSleep/OpenCore-patches.plist):
  *   - PchGpe SSDT: Name (ABAS, 0x8C00) in Device (PRR2). The table sets ABAS
@@ -47,15 +39,6 @@ DefinitionBlock ("", "SSDT", 2, "ULTRA", "UltraSlp", 0x00001000)
     External (_SB_.PRR2.S211, FieldUnitObj)
     External (_SB_.PRR2.S212, FieldUnitObj)
     External (_SB_.PRR2.S200, FieldUnitObj)
-
-    // PCH PM1 status (PCH ACPI base + 0), 16 bits. The base is the one the
-    // ABAS patch puts into PRR2; it is used only after _PTS has checked it
-    // against the firmware base.
-    OperationRegion (UPM1, SystemIO, \_SB.PRR2.ABAS, 0x02)
-    Field (UPM1, WordAcc, NoLock, WriteAsZeros)
-    {
-        UPS1,   16
-    }
 
     // SoC GPE0 status for GPE 0x60-0x7F (SoC ACPI base 0x1800 + 0x6C).
     OperationRegion (USG0, SystemIO, 0x186C, 0x04)
@@ -79,8 +62,6 @@ DefinitionBlock ("", "SSDT", 2, "ULTRA", "UltraSlp", 0x00001000)
                 \_SB.PRR2.S211 = Local0
                 Local0 = \_SB.PRR2.S212
                 \_SB.PRR2.S212 = Local0
-                // PCH PM1 status: wake events left by the last wake.
-                UPS1 = 0x4500
                 \_SB.PRR2.S200 = 0x00046800
             }
         }

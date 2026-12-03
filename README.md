@@ -64,10 +64,8 @@ register values and kernel log lines that show them, are in
 before the original one runs:
 
 1. writes back the set bits of the PCH second-tier status registers
-   (`\_SB.PRR2.S210`-`S212`), clears the wake events in the PCH PM1 status
-   register (PCH base + 0: `PCIEXP_WAKE_STS`, `RTC_STS`, `PWRBTN_STS`, value
-   `0x4500`) and the bits `0x46800` of the PCH first-tier register (`S200`) -
-   the `S2xx` part is what the firmware handlers `PL6B`/`PL6E` do;
+   (`\_SB.PRR2.S210`-`S212`) and the bits `0x46800` of the PCH first-tier
+   register (`S200`) - what the firmware handlers `PL6B`/`PL6E` do;
 2. then writes `0x6800` to the SoC GPE0 status register at `0x186C`
    (GPE `0x6B`, `0x6D`, `0x6E`). The SoC bits clear only after the PCH bits.
 
@@ -218,13 +216,20 @@ Tested on one machine: Gigabyte Z890 AORUS ELITE WIFI7 (BIOS F17, since
 December 2026 F21d), Intel Core Ultra 200S (Arrow Lake-S), AMD Radeon RX 6900
 XT, macOS 15.8.1-15.8.3, OpenCore 1.0.8. On F21d: a 10-hour sleep with
 hourly maintenance wakes by the RTC alarm; the wakes stayed DarkWake, and
-after each of them the next sleep ended 15-20 s later. The PCH PM1 status
-clearing (see the changelog) is meant for that and is not yet tested on the
-machine.
+after each of them the next sleep ended 15-20 s later (open; see
+[docs/how-it-works.md](docs/how-it-works.md), sections 2 and 3).
 
 ## Changelog
 
 Changes since the first version (2026-10-19).
+
+### 2026-12-03
+
+- **UltraSleep: the PCH PM1 status clearing is removed again.** It was added
+  on 2026-12-02 against the sleep that ends 15-20 s after a wake by the RTC
+  alarm. On the machine the wake from such a sleep then hung in the firmware
+  (fans on, no picture; "Sleep Wake failure in EFI" at the next boot).
+  SSDT-UltraSleep is again the table of the first version.
 
 ### 2026-12-02
 
@@ -240,10 +245,6 @@ Changes since the first version (2026-10-19).
   controllers before sleep) and the TPM notification. The patch turns this one
   check into a check that is always false; `DTFS` stays undeclared and the
   other tables behave as before.
-- **UltraSleep: PCH PM1 wake status.** `_PTS` also writes `0x4500` to the PCH
-  PM1 status register (`PCIEXP_WAKE_STS`, `RTC_STS`, `PWRBTN_STS`). After every
-  wake by the RTC alarm `RTC_STS` stayed set there, and the next sleep ended
-  15-20 s after it started.
 
 ### 2026-12-01
 
